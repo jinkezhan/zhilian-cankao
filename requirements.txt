@@ -3,6 +3,9 @@
 streamlit==1.30.0
 pandas==2.1.4
 numpy==1.26.4
+# 必须锁 pyarrow：新版 pyarrow（>=19）要求 NumPy 2.x，会和 numpy 1.26 冲突，
+# 导致 streamlit 导入时直接崩溃（pyarrow requires NumPy 2.0 or newer）
+pyarrow==14.0.2
 openpyxl==3.0.10
 matplotlib==3.8.0
 PyYAML==6.0.1
