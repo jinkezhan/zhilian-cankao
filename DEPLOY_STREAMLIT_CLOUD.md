@@ -153,3 +153,7 @@ C:\Users\15800\anaconda3\python.exe -c "import secrets; print(secrets.token_hex(
 - [ ] 登录店长后能确认补货单、审批/下单/到货
 - [ ] Excel/PDF 日报能下载，PDF 中文正常
 - [ ] 退出登录后写操作被禁用
+
+---
+
+> 2026-12-14：线上已发布「省钱账本 · 临期折价出清」与表格样式统一版（commit 684483ed）。
