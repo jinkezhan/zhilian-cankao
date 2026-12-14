@@ -236,6 +236,9 @@ FRESH_WHATIF = "freshretail_what_if.csv"
 FRESH_WHATIF_SUMMARY = "freshretail_what_if_summary.csv"
 FRESH_ALPHA_TERMINAL = "alpha_sweep_terminal.csv"
 FRESH_METRICS = "freshretail_forecast_metrics.csv"
+FRESH_DISCOUNT_PROFILE = "freshretail_discount_profile.csv"
+FRESH_COST_PRICE = "freshretail_cost_price.csv"
+FRESH_SIM_STATES = "freshretail_inventory_simulation_states.csv"
 
 # 四档紧急度按固定顺序排序；颜色由 CSS 的 .badge-* 类承载
 URGENCY_RANK = {"紧急": 0, "建议补货": 1, "计划补货": 2, "正常": 3}
@@ -1765,6 +1768,39 @@ div[data-testid="stDownloadButton"] button:hover {
   .reco-chips { justify-content: flex-start; }
 }
 
+/* ---------- 省钱账本 · 临期折价出清 ---------- */
+.ledger-card {
+  margin: 14px 0 6px; padding: 16px 20px;
+  border: 1px solid #cfe6d5; border-radius: 16px;
+  background: linear-gradient(110deg, #ffffff 0%, #f3fbf5 100%);
+  box-shadow: 0 8px 22px rgba(20, 60, 35, .06);
+}
+.ledger-head { display: flex; align-items: baseline; gap: 10px; margin-bottom: 10px; }
+.ledger-title {
+  font-size: 13px; font-weight: 800; letter-spacing: .08em; color: #1f7a3d;
+}
+.ledger-tag { font-size: 11.5px; color: #6b7f94; }
+.ledger-grid {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px;
+}
+.ledger-item {
+  padding: 12px 14px; border: 1px solid #e0eee4; border-radius: 12px;
+  background: #ffffff;
+}
+.ledger-item.ledger-total { border-color: #b9dfc4; background: #f1fbf4; }
+.ledger-label { font-size: 12px; font-weight: 700; color: #52514e; }
+.ledger-value {
+  margin-top: 4px; font-size: 1.75rem; font-weight: 800; color: #145c2c;
+  line-height: 1.15; font-variant-numeric: tabular-nums;
+}
+.ledger-sub { margin-top: 4px; font-size: 11.5px; line-height: 1.55; color: #5f7a66; }
+.ledger-note { margin-top: 10px; font-size: 11.5px; line-height: 1.6; color: #6b7f94; }
+@media (max-width: 768px) {
+  .ledger-grid { grid-template-columns: 1fr; }
+  .ledger-card { padding: 14px 14px; }
+  .ledger-value { font-size: 1.5rem; }
+}
+
 </style>
 """
 st.markdown(CSS, unsafe_allow_html=True)
@@ -2893,7 +2929,6 @@ def _fresh_inventory_table_html(display: pd.DataFrame) -> str:
     rows = []
     for _, row in display.iterrows():
         is_expiring = str(row.get("临期", "")) == "是"
-        row_class = ' class="row-expiring"' if is_expiring else ""
         cells = []
         for col in display.columns:
             value = row[col]
@@ -2934,7 +2969,7 @@ def _fresh_inventory_table_html(display: pd.DataFrame) -> str:
             else:
                 cells.append(f'<td data-sort="{text}">{text}</td>')
 
-        rows.append(f"<tr{row_class}>" + "".join(cells) + "</tr>")
+        rows.append("<tr>" + "".join(cells) + "</tr>")
 
     template = r"""<!DOCTYPE html>
 <html lang="zh-CN">
@@ -2966,6 +3001,11 @@ def _fresh_inventory_table_html(display: pd.DataFrame) -> str:
     border-radius: 14px;
     padding: 0;
   }
+  .table-scroll::-webkit-scrollbar { width: 10px; height: 10px; }
+  .table-scroll::-webkit-scrollbar-track { background: #EEF2EE; border-radius: 999px; }
+  .table-scroll::-webkit-scrollbar-thumb {
+    background: #C9D6CC; border-radius: 999px; border: 2px solid #EEF2EE;
+  }
   table.fresh-card-table {
     width: 100%;
     min-width: 0;
@@ -2978,9 +3018,9 @@ def _fresh_inventory_table_html(display: pd.DataFrame) -> str:
     position: sticky;
     top: 0;
     z-index: 5;
-    background: linear-gradient(180deg, #145c2c, #124a2a);
+    background: #1F6E43;
     background-clip: padding-box;
-    color: #EAF3FB;
+    color: #FFFFFF;
     font-size: 11.5px;
     font-weight: 600;
     letter-spacing: .02em;
@@ -2989,24 +3029,27 @@ def _fresh_inventory_table_html(display: pd.DataFrame) -> str:
     padding: 11px 11px;
     cursor: pointer;
     user-select: none;
+    box-shadow: 0 8px 0 0 #f5f7f3;
   }
   thead th[data-type="num"] { text-align: right; }
   thead th:first-child { border-radius: 10px 0 0 10px; }
   thead th:last-child { border-radius: 0 10px 10px 0; }
-  thead th.sorted-asc::after { content: " ▲"; color: #B7F7C8; font-size: 10px; }
-  thead th.sorted-desc::after { content: " ▼"; color: #B7F7C8; font-size: 10px; }
+  thead th.sorted-asc::after { content: " ▲"; color: #CBE8D6; font-size: 10px; }
+  thead th.sorted-desc::after { content: " ▼"; color: #CBE8D6; font-size: 10px; }
   thead th:focus-visible {
-    outline: 2px solid #B7F7C8;
+    outline: 2px solid #CBE8D6;
     outline-offset: -2px;
   }
   tbody td {
     background: #FFFFFF;
-    padding: 12px 11px;
+    padding: 11px 11px;
     white-space: nowrap;
     border-top: 1px solid #E8EFF7;
     border-bottom: 1px solid #E8EFF7;
     vertical-align: middle;
   }
+  tbody tr:nth-child(even) td { background: #FAFBF9; }
+  tbody tr:hover td { background: #EEF6F0; }
   tbody td:first-child {
     border-left: 1px solid #E8EFF7;
     border-radius: 10px 0 0 10px;
@@ -3015,9 +3058,7 @@ def _fresh_inventory_table_html(display: pd.DataFrame) -> str:
     border-right: 1px solid #E8EFF7;
     border-radius: 0 10px 10px 0;
   }
-  tbody tr.row-expiring td { background: #FFF7E8; }
-  tbody tr:hover td { background: #F3F8F3; }
-  td.num { text-align: right; font-variant-numeric: tabular-nums; color: #173C25; font-weight: 600; }
+  td.num { text-align: right; font-variant-numeric: tabular-nums; color: #24312a; font-weight: 600; }
   td.sku { text-align: left; color: #173C25; font-weight: 700; }
   .badge {
     display: inline-flex; align-items: center; gap: 6px;
@@ -3038,7 +3079,7 @@ def _fresh_inventory_table_html(display: pd.DataFrame) -> str:
   @media (max-width: 900px) {
     table.fresh-card-table { font-size: 11.5px; min-width: 720px; }
     thead th { padding: 9px 6px; font-size: 10.5px; }
-    tbody td { padding: 10px 6px; }
+    tbody td { padding: 8px 6px; }
     .badge { padding: 4px 8px; font-size: 11px; }
     .badge::before { width: 5px; height: 5px; }
     /* 列宽由服务端按实际列数写入 colgroup；窄屏横向滑动，不压缩列。 */
@@ -4664,6 +4705,616 @@ def _cached_reports(
     return result
 
 
+def _ledger_num(value: object, default: float = 0.0) -> float:
+    num = pd.to_numeric(value, errors="coerce")
+    return default if pd.isna(num) else float(num)
+
+
+def _ledger_saved_by_sku(imported: bool = False) -> dict[str, float]:
+    """逐 SKU 短保档少报损件数 = 策略 B 报损 − 策略 C 报损（仿真期合计）。
+
+    只对现有 simulation_states.csv 分组求和，不重算模型；key 为 "store-product"。
+    """
+    if imported:
+        return {}
+    states = load_csv(FRESH_SIM_STATES)
+    if states is None or states.empty:
+        return {}
+    need = {"store_id", "product_id", "policy", "shelf_life_days", "spoilage"}
+    if not need <= set(states.columns):
+        return {}
+    shelf_num = pd.to_numeric(states["shelf_life_days"], errors="coerce")
+    policy = states["policy"].astype(str)
+    sub = states[policy.isin(["B", "C"]) & shelf_num.notna()].copy()
+    if sub.empty:
+        return {}
+    sub["_shelf"] = pd.to_numeric(sub["shelf_life_days"], errors="coerce")
+    short_shelf = int(sub["_shelf"].min())
+    sub = sub[sub["_shelf"] == short_shelf]
+    sub["_spoilage"] = pd.to_numeric(sub["spoilage"], errors="coerce").fillna(0.0)
+    piv = sub.pivot_table(
+        index=["store_id", "product_id"],
+        columns="policy",
+        values="_spoilage",
+        aggfunc="sum",
+        fill_value=0.0,
+    )
+    if "B" not in piv.columns or "C" not in piv.columns:
+        return {}
+    saved = (piv["B"] - piv["C"]).clip(lower=0.0)
+    out: dict[str, float] = {}
+    for (sid, pid), val in saved.items():
+        try:
+            out[f"{int(sid)}-{int(pid)}"] = float(val)
+        except (TypeError, ValueError):
+            continue
+    return out
+
+
+def _ledger_discount_profile(
+    profile: pd.DataFrame | None,
+) -> tuple[dict[str, float], float]:
+    """每 SKU 历史中位折扣（key: "store-product"）与全局兜底值。"""
+    global_default = 0.85
+    lookup: dict[str, float] = {}
+    if (
+        profile is not None
+        and not profile.empty
+        and {"store_id", "product_id", "discount_median"}
+        <= set(profile.columns)
+    ):
+        med_all = pd.to_numeric(profile["discount_median"], errors="coerce").dropna()
+        if not med_all.empty:
+            global_default = float(med_all.median())
+        clean = profile.dropna(subset=["discount_median"])
+        for row in clean.itertuples(index=False):
+            try:
+                lookup[f"{int(row.store_id)}-{int(row.product_id)}"] = float(
+                    row.discount_median
+                )
+            except (TypeError, ValueError):
+                continue
+    return lookup, global_default
+
+
+def _ledger_cost_lookup() -> tuple[dict[int, float], float, dict[int, str]]:
+    """每商品参考进货单价（元/kg 或 元/份，按 product_id）、全表中位兜底值与品类。"""
+    table = load_csv(FRESH_COST_PRICE)
+    lookup: dict[int, float] = {}
+    categories: dict[int, str] = {}
+    fallback = 5.0
+    if (
+        table is not None
+        and not table.empty
+        and {"product_id", "reference_cost_yuan"} <= set(table.columns)
+    ):
+        prices = pd.to_numeric(table["reference_cost_yuan"], errors="coerce").dropna()
+        if not prices.empty:
+            fallback = float(prices.median())
+        has_cat = "category" in table.columns
+        for row in table.dropna(subset=["reference_cost_yuan"]).itertuples(index=False):
+            try:
+                pid = int(row.product_id)
+                lookup[pid] = float(row.reference_cost_yuan)
+                if has_cat:
+                    categories[pid] = str(getattr(row, "category", "") or "其他")
+            except (TypeError, ValueError):
+                continue
+    return lookup, fallback, categories
+
+
+def _saving_ledger_html(
+    rows: list[dict], clear_ratio: float, has_saved: bool = True
+) -> str:
+    """省钱账本 HTML 组件：与上方补货清单表格同一套卡片表样式，行内可编辑、实时汇总。"""
+    body_rows: list[str] = []
+    total_saved = 0.0
+    total_recover = 0.0
+    exp_rows_n = 0
+    for i, row in enumerate(rows):
+        saved_qty = float(row["saved"])
+        exp_qty = float(row["exp"])
+        cost = float(row["cost"])
+        disc = float(row["disc"])
+        disc_pct = int(round(disc * 100))
+        saved_yuan = saved_qty * cost
+        recover = exp_qty * disc * clear_ratio * cost
+        subtotal = saved_yuan + recover
+        total_saved += saved_yuan
+        total_recover += recover
+        if exp_qty > 0:
+            exp_rows_n += 1
+        saved_calc = f"少报损 {saved_qty:,.1f} {FRESH_UNIT}" if saved_qty > 0 else ""
+        recover_calc = f"临期 {exp_qty:,.1f} {FRESH_UNIT}" if exp_qty > 0 else ""
+        body_rows.append(
+            f'<tr data-idx="{i}">'
+            f'<td class="sku">{html.escape(str(row["name"]))}</td>'
+            f'<td class="num"><input class="cell-input in-cost" type="number" step="0.5" min="0" '
+            f'value="{cost:.1f}" aria-label="进货成本（元）" title="进货成本：≥ 0 元"></td>'
+            f'<td class="num"><span class="inp-wrap"><input class="cell-input in-disc" type="number" step="1" min="10" max="100" '
+            f'value="{disc_pct}" aria-label="折价比例（%）" title="折价比例：10%–100%（按进货成本折算）">'
+            f'<span class="pct">%</span></span></td>'
+            f'<td class="num c-saved-yuan" title="少报损 {saved_qty:,.1f} {FRESH_UNIT} × 进货成本 {cost:.1f} 元">'
+            f'<span class="amt c-saved-amt">{saved_yuan:,.1f}</span>'
+            f'<span class="calc">{saved_calc}</span></td>'
+            f'<td class="num c-recover" title="临期 {exp_qty:,.1f} {FRESH_UNIT} × 进货成本 {cost:.1f} 元 × '
+            f'折价比例 {disc_pct}% × 售出比例 {clear_ratio:.0%}">'
+            f'<span class="amt c-recover-amt">{recover:,.1f}</span>'
+            f'<span class="calc">{recover_calc}</span></td>'
+            f'<td class="num c-subtotal">{subtotal:,.1f}</td>'
+            "</tr>"
+        )
+    total_saved_qty = sum(float(r["saved"]) for r in rows)
+    total_exp_qty = sum(float(r["exp"]) for r in rows)
+    total_full_loss = sum(float(r["exp"]) * float(r["cost"]) for r in rows)
+    if has_saved:
+        saved_value_html = f"¥{total_saved:,.0f}"
+        saved_sub = f"少报损合计 {total_saved_qty:,.1f} {FRESH_UNIT} · 短保档 3 天 · 7 天仿真"
+    else:
+        saved_value_html = "—"
+        saved_sub = "导入数据不提供策略对比"
+    recover_sub = f"临期合计 {total_exp_qty:,.1f} {FRESH_UNIT} · {exp_rows_n} 个商品"
+    count_text = f"当前 {len(rows)} / 共 {len(rows)} 个商品 · 临期 {exp_rows_n} 个"
+    cat_order: list[str] = []
+    for r in rows:
+        c = str(r.get("cat") or "其他")
+        if c and c not in cat_order:
+            cat_order.append(c)
+    cat_options = '<option value="">全部品类</option>' + "".join(
+        f'<option value="{html.escape(c)}">{html.escape(c)}</option>' for c in cat_order
+    )
+    data_json = json.dumps(rows, ensure_ascii=False).replace("<", "\\u003c")
+
+    template = r"""<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; width: 100%; background: #f5f7f3;
+    font-family: "Microsoft YaHei", "PingFang SC", "Segoe UI", sans-serif;
+    color: #334155;
+  }
+  body { overflow-x: hidden; }
+  .ledger-toolbar {
+    display: flex; align-items: center; gap: 8px; margin: 0 0 8px;
+    font-size: 12px; color: #52514e;
+  }
+  .ledger-toolbar label { font-weight: 700; color: #334155; }
+  .ledger-toolbar select {
+    padding: 4px 8px; border: 1px solid #D5E3D8; border-radius: 8px;
+    background: #ffffff; color: #173C25; font: inherit; font-size: 12px;
+  }
+  .ledger-count { margin-left: auto; color: #6b7f94; font-size: 11.5px; }
+  .table-scroll {
+    max-height: 420px; overflow-y: auto; overflow-x: auto;
+    border-radius: 14px; padding: 0;
+  }
+  .table-scroll::-webkit-scrollbar { width: 10px; height: 10px; }
+  .table-scroll::-webkit-scrollbar-track { background: #EEF2EE; border-radius: 999px; }
+  .table-scroll::-webkit-scrollbar-thumb {
+    background: #C9D6CC; border-radius: 999px; border: 2px solid #EEF2EE;
+  }
+  table.ledger-table {
+    width: 100%; min-width: 0; table-layout: fixed;
+    border-collapse: separate; border-spacing: 0 8px;
+    font-size: 12.5px;
+  }
+  thead th {
+    position: sticky; top: 0; z-index: 5;
+    background: #1F6E43; color: #FFFFFF;
+    font-size: 11.5px; font-weight: 600; letter-spacing: .02em;
+    text-align: left; white-space: nowrap; padding: 11px 11px;
+    cursor: pointer; user-select: none;
+    box-shadow: 0 8px 0 0 #f5f7f3;
+  }
+  thead th[data-type="num"] { text-align: right; }
+  thead th:first-child {
+    border-radius: 10px 0 0 10px; left: 0; z-index: 7;
+  }
+  thead th:last-child {
+    border-radius: 0 10px 10px 0; right: 0; z-index: 7;
+  }
+  thead th.sorted-asc::after { content: " ▲"; color: #CBE8D6; font-size: 10px; }
+  thead th.sorted-desc::after { content: " ▼"; color: #CBE8D6; font-size: 10px; }
+  tbody td {
+    background: #FFFFFF; padding: 8px 11px; white-space: nowrap;
+    border-top: 1px solid #E8EFF7; border-bottom: 1px solid #E8EFF7;
+    vertical-align: middle;
+  }
+  tbody tr:nth-child(even) td { background: #FAFBF9; }
+  tbody tr:hover td { background: #EEF6F0; }
+  tbody td:first-child {
+    border-left: 1px solid #E8EFF7; border-radius: 10px 0 0 10px;
+    position: sticky; left: 0; z-index: 3;
+    box-shadow: 6px 0 8px -8px rgba(15, 40, 25, .18);
+  }
+  tbody td:last-child {
+    border-right: 1px solid #E8EFF7; border-radius: 0 10px 10px 0;
+    position: sticky; right: 0; z-index: 3;
+    padding-right: 20px; padding-left: 8px;
+    box-shadow: -6px 0 8px -8px rgba(15, 40, 25, .18);
+  }
+  thead th:last-child { padding-right: 20px; padding-left: 8px; }
+  td.num {
+    text-align: right; font-variant-numeric: tabular-nums;
+    font-feature-settings: "tnum" 1; color: #24312a; font-weight: 600;
+  }
+  td.sku {
+    text-align: left; color: #173C25; font-weight: 700;
+    overflow: hidden; text-overflow: ellipsis;
+  }
+  td.c-saved-yuan, td.c-recover { color: #1F6E43; }
+  .amt { display: block; }
+  .calc { display: block; margin-top: 1px; font-size: 10px; line-height: 1.3; color: #8a97a6; font-weight: 500; }
+  td.c-subtotal { font-weight: 800; color: #145c2c; font-size: 13.5px; }
+  .cell-input {
+    width: 58px; padding: 3px 4px; text-align: right;
+    border: 0; border-bottom: 1px solid #CBD8CE; border-radius: 0;
+    background: transparent; color: #24312a; font: inherit;
+    font-weight: 700; font-variant-numeric: tabular-nums;
+    transition: background .15s ease, border-color .15s ease;
+  }
+  .cell-input:hover { background: #F4F8F5; border-bottom-color: #1F6E43; }
+  .cell-input:focus {
+    outline: none; background: #FFFFFF; border-bottom: 2px solid #1F6E43;
+  }
+  .cell-input::-webkit-inner-spin-button { opacity: 1; height: 16px; }
+  .cell-input.disc-low {
+    background: #FFF6E5; color: #B54708; border-bottom-color: #E0A800;
+  }
+  .cell-input.disc-vlow {
+    background: #FDECEC; color: #B42318; border-bottom-color: #D92D20;
+  }
+  .inp-wrap { display: inline-flex; align-items: center; gap: 2px; }
+  .pct { color: #6b7f94; font-weight: 600; font-size: 11.5px; }
+  .ledger-cards {
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px; margin-top: 12px;
+  }
+  .ledger-item {
+    padding: 12px 14px; border: 1px solid #e3e8e4; border-radius: 12px;
+    background: #f7f8f7;
+  }
+  .ledger-label { font-size: 12px; font-weight: 700; color: #6b7280; }
+  .ledger-value {
+    margin-top: 4px; font-size: 1.6rem; font-weight: 800; color: #24312a;
+    line-height: 1.15; font-variant-numeric: tabular-nums;
+  }
+  .ledger-sub { margin-top: 3px; font-size: 11.5px; line-height: 1.5; color: #6b7f94; }
+  .ledger-foot {
+    display: flex; align-items: center; justify-content: flex-end;
+    margin-top: 8px;
+  }
+  .reset-btn {
+    flex: 0 0 auto; padding: 6px 12px; border: 1px solid #D5E3D8;
+    border-radius: 999px; background: #ffffff; color: #334155;
+    font-size: 12px; font-weight: 600; cursor: pointer;
+  }
+  .reset-btn:hover { background: #F4F8F5; }
+  @media (max-width: 900px) {
+    table.ledger-table { font-size: 11.5px; min-width: 720px; }
+    thead th { padding: 9px 6px; font-size: 10.5px; }
+    tbody td { padding: 8px 6px; }
+    thead th:last-child, tbody td:last-child { padding-right: 12px; padding-left: 5px; }
+    .ledger-cards { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+  <div class="ledger-toolbar">
+    <label for="cat-filter">品类</label>
+    <select id="cat-filter">__CAT_OPTIONS__</select>
+    <span class="ledger-count" id="ledger-count">__COUNT_TEXT__</span>
+  </div>
+  <div class="table-scroll">
+    <table class="ledger-table" id="ledger-table">
+      <colgroup>
+        <col style="width: 26%"><col style="width: 14%"><col style="width: 14%">
+        <col style="width: 15%"><col style="width: 15%"><col style="width: 16%">
+      </colgroup>
+      <thead>
+        <tr>
+          <th scope="col">商品</th>
+          <th scope="col" data-type="num" title="按商品的市场参考进价（元/kg 或 元/份）">进货成本(元)</th>
+          <th scope="col" data-type="num" title="按进货成本折算的回收比例：80% = 按进价的 80% 折算">折价比例(%)</th>
+          <th scope="col" data-type="num" title="少报损 × 进货成本">少报废节省(元)</th>
+          <th scope="col" data-type="num" title="临期数量 × 进货成本 × 折价比例 × 售出比例；相比全部报损少损失的钱">折价减损(元)</th>
+          <th scope="col" data-type="num">小计(元)</th>
+        </tr>
+      </thead>
+      <tbody id="ledger-body">__BODY_ROWS__</tbody>
+    </table>
+  </div>
+  <div class="ledger-cards">
+    <article class="ledger-item">
+      <div class="ledger-label">① 效期约束少报废</div>
+      <div class="ledger-value" id="sum-saved">__SAVED_VALUE__</div>
+      <div class="ledger-sub" id="sub-saved">__SAVED_SUB__</div>
+    </article>
+    <article class="ledger-item">
+      <div class="ledger-label">② 临期折价减损（今日）</div>
+      <div class="ledger-value" id="sum-recover">¥__TOTAL_RECOVER__</div>
+      <div class="ledger-sub" id="sub-recover">__RECOVER_SUB__</div>
+      <div class="ledger-sub" id="sub-recover-loss">若全部报损损失约 ¥__FULL_LOSS__</div>
+    </article>
+  </div>
+  <div class="ledger-foot">
+    <button type="button" class="reset-btn" id="ledger-reset">恢复默认单价 / 折扣</button>
+  </div>
+  <script type="application/json" id="ledger-data" data-clear-rate="__CLEAR_RATIO__" data-has-saved="__HAS_SAVED__">__DATA_JSON__</script>
+  <script>
+    (function () {
+      var dataEl = document.getElementById("ledger-data");
+      var rows = JSON.parse(dataEl.textContent);
+      var clearRate = parseFloat(dataEl.getAttribute("data-clear-rate")) || 1;
+      var hasSaved = dataEl.getAttribute("data-has-saved") !== "0";
+      var STORE_KEY = "zhilian_saving_ledger_v1";
+      var saved = {};
+      try { saved = JSON.parse(localStorage.getItem(STORE_KEY) || "{}") || {}; } catch (e) { saved = {}; }
+      if (typeof saved !== "object" || saved === null) saved = {};
+
+      var tbody = document.getElementById("ledger-body");
+      var catFilter = document.getElementById("cat-filter");
+      var headers = Array.prototype.slice.call(document.querySelectorAll("#ledger-table thead th"));
+
+      function fmt0(x) { return "¥" + Math.round(x).toLocaleString("en-US"); }
+      function fmt1(x) {
+        var v = Math.round(x * 10) / 10;
+        return v.toLocaleString("en-US", {minimumFractionDigits: 1, maximumFractionDigits: 1});
+      }
+      function setText(id, val) {
+        var el = document.getElementById(id);
+        if (el) el.textContent = val;
+      }
+      function rowEl(i) { return tbody.querySelector('tr[data-idx="' + i + '"]'); }
+      function parseN(text) {
+        return parseFloat(String(text).replace(/,/g, "")) || 0;
+      }
+
+      function recalcRow(i) {
+        var row = rows[i];
+        var tr = rowEl(i);
+        if (!tr) return { savedYuan: 0, recover: 0, fullLoss: 0, visible: false, savedQty: 0, expQty: 0, isExp: false };
+        var visible = tr.style.display !== "none";
+        var costEl = tr.querySelector(".in-cost");
+        var discEl = tr.querySelector(".in-disc");
+        var cost = parseFloat(costEl.value);
+        var discPct = parseFloat(discEl.value);
+        if (isNaN(cost) || cost < 0) cost = row.cost;
+        if (isNaN(discPct)) discPct = row.disc * 100;
+        discPct = Math.min(100, Math.max(10, discPct));
+        var disc = discPct / 100;
+        discEl.classList.toggle("disc-low", disc < 0.5 && disc >= 0.3);
+        discEl.classList.toggle("disc-vlow", disc < 0.3);
+        var savedYuan = row.saved * cost;
+        var recover = row.exp * disc * clearRate * cost;
+        var savedCell = tr.querySelector(".c-saved-yuan");
+        var recoverCell = tr.querySelector(".c-recover");
+        var savedAmt = tr.querySelector(".c-saved-amt");
+        var recoverAmt = tr.querySelector(".c-recover-amt");
+        if (savedAmt) savedAmt.textContent = fmt1(savedYuan);
+        if (recoverAmt) recoverAmt.textContent = fmt1(recover);
+        savedCell.title = "少报损 " + fmt1(row.saved) + " kg/份 × 进货成本 " + cost.toFixed(1) + " 元";
+        recoverCell.title = "临期 " + fmt1(row.exp) + " kg/份 × 进货成本 " + cost.toFixed(1) + " 元 × 折价比例 " + Math.round(discPct) + "% × 售出比例 " + Math.round(clearRate * 100) + "%";
+        tr.querySelector(".c-subtotal").textContent = fmt1(savedYuan + recover);
+        return {
+          savedYuan: savedYuan, recover: recover, fullLoss: row.exp * cost, visible: visible,
+          savedQty: row.saved, expQty: row.exp, isExp: row.exp > 0
+        };
+      }
+
+      function recalcAll() {
+        var totalSaved = 0, totalRecover = 0, totalFullLoss = 0;
+        var savedQty = 0, expQty = 0, expRows = 0, visibleRows = 0;
+        for (var i = 0; i < rows.length; i++) {
+          var r = recalcRow(i);
+          if (!r.visible) continue;
+          visibleRows += 1;
+          totalSaved += r.savedYuan;
+          totalRecover += r.recover;
+          totalFullLoss += r.fullLoss;
+          savedQty += r.savedQty;
+          expQty += r.expQty;
+          if (r.isExp) expRows += 1;
+        }
+        setText("sum-saved", hasSaved ? fmt0(totalSaved) : "—");
+        setText("sum-recover", fmt0(totalRecover));
+        setText("sub-recover-loss", "若全部报损损失约 " + fmt0(totalFullLoss));
+        setText("sub-saved", hasSaved
+          ? ("少报损合计 " + fmt1(savedQty) + " kg/份 · 短保档 3 天 · 7 天仿真")
+          : "导入数据不提供策略对比");
+        setText("sub-recover", "临期合计 " + fmt1(expQty) + " kg/份 · " + expRows + " 个商品");
+        setText("ledger-count", "当前 " + visibleRows + " / 共 " + rows.length + " 个商品 · 临期 " + expRows + " 个");
+      }
+
+      function applyFilter() {
+        var val = catFilter ? catFilter.value : "";
+        for (var i = 0; i < rows.length; i++) {
+          var tr = rowEl(i);
+          if (!tr) continue;
+          var show = !val || String(rows[i].cat || "其他") === val;
+          tr.style.display = show ? "" : "none";
+        }
+        recalcAll();
+      }
+
+      function applyStored() {
+        for (var i = 0; i < rows.length; i++) {
+          var ov = saved[rows[i].key];
+          if (!ov) continue;
+          var tr = rowEl(i);
+          if (!tr) continue;
+          if (typeof ov.cost === "number" && isFinite(ov.cost)) {
+            tr.querySelector(".in-cost").value = ov.cost.toFixed(1);
+          }
+          if (typeof ov.disc === "number" && isFinite(ov.disc)) {
+            tr.querySelector(".in-disc").value = String(Math.round(ov.disc * 100));
+          }
+        }
+      }
+
+      function storeRow(i) {
+        var row = rows[i];
+        var tr = rowEl(i);
+        if (!tr) return;
+        var costEl = tr.querySelector(".in-cost");
+        var discEl = tr.querySelector(".in-disc");
+        var cost = parseFloat(costEl.value);
+        var discPct = parseFloat(discEl.value);
+        if (isNaN(cost) || cost < 0) cost = row.cost;
+        if (isNaN(discPct)) discPct = row.disc * 100;
+        cost = Math.round(cost * 10) / 10;
+        discPct = Math.min(100, Math.max(10, Math.round(discPct)));
+        costEl.value = cost.toFixed(1);
+        discEl.value = String(discPct);
+        var disc = discPct / 100;
+        if (Math.abs(cost - row.cost) < 1e-9 && Math.abs(disc - row.disc) < 1e-9) {
+          delete saved[row.key];
+        } else {
+          saved[row.key] = { cost: cost, disc: disc };
+        }
+        try { localStorage.setItem(STORE_KEY, JSON.stringify(saved)); } catch (e) {}
+      }
+
+      tbody.addEventListener("input", function (ev) {
+        var t = ev.target;
+        if (t.classList.contains("in-cost") || t.classList.contains("in-disc")) recalcAll();
+      });
+      tbody.addEventListener("change", function (ev) {
+        var t = ev.target;
+        if (!(t.classList.contains("in-cost") || t.classList.contains("in-disc"))) return;
+        var tr = t.closest("tr");
+        if (!tr) return;
+        storeRow(parseInt(tr.getAttribute("data-idx"), 10));
+        recalcAll();
+      });
+
+      if (catFilter) catFilter.addEventListener("change", applyFilter);
+
+      function sortValue(tr, col) {
+        if (col === 0) return tr.querySelector(".sku").textContent.trim();
+        if (col === 1) return parseFloat(tr.querySelector(".in-cost").value) || 0;
+        if (col === 2) return parseFloat(tr.querySelector(".in-disc").value) || 0;
+        if (col === 3) return parseN(tr.querySelector(".c-saved-amt").textContent);
+        if (col === 4) return parseN(tr.querySelector(".c-recover-amt").textContent);
+        return parseN(tr.querySelector(".c-subtotal").textContent);
+      }
+      var sortCol = -1, sortDir = 1;
+      headers.forEach(function (th, col) {
+        th.addEventListener("click", function () {
+          if (sortCol === col) sortDir *= -1; else { sortCol = col; sortDir = 1; }
+          headers.forEach(function (h) {
+            h.classList.remove("sorted-asc", "sorted-desc");
+            h.setAttribute("aria-sort", "none");
+          });
+          th.classList.add(sortDir === 1 ? "sorted-asc" : "sorted-desc");
+          th.setAttribute("aria-sort", sortDir === 1 ? "ascending" : "descending");
+          var trs = Array.prototype.slice.call(tbody.querySelectorAll("tr"));
+          trs.sort(function (a, b) {
+            var av = sortValue(a, col), bv = sortValue(b, col);
+            if (typeof av === "number" && typeof bv === "number") return (av - bv) * sortDir;
+            return String(av).localeCompare(String(bv), "zh-CN") * sortDir;
+          });
+          trs.forEach(function (tr) { tbody.appendChild(tr); });
+        });
+      });
+
+      document.getElementById("ledger-reset").addEventListener("click", function () {
+        saved = {};
+        try { localStorage.removeItem(STORE_KEY); } catch (e) {}
+        for (var i = 0; i < rows.length; i++) {
+          var tr = rowEl(i);
+          if (!tr) continue;
+          tr.querySelector(".in-cost").value = rows[i].cost.toFixed(1);
+          tr.querySelector(".in-disc").value = String(Math.round(rows[i].disc * 100));
+        }
+        recalcAll();
+      });
+
+      applyStored();
+      applyFilter();
+    })();
+  </script>
+</body>
+</html>"""
+
+    return (
+        template.replace("__BODY_ROWS__", "".join(body_rows))
+        .replace("__SAVED_VALUE__", saved_value_html)
+        .replace("__TOTAL_RECOVER__", f"{total_recover:,.0f}")
+        .replace("__FULL_LOSS__", f"{total_full_loss:,.0f}")
+        .replace("__SAVED_SUB__", html.escape(saved_sub))
+        .replace("__RECOVER_SUB__", html.escape(recover_sub))
+        .replace("__CAT_OPTIONS__", cat_options)
+        .replace("__COUNT_TEXT__", html.escape(count_text))
+        .replace("__CLEAR_RATIO__", f"{clear_ratio:.4f}")
+        .replace("__HAS_SAVED__", "1" if has_saved else "0")
+        .replace("__DATA_JSON__", data_json)
+    )
+
+
+def render_saving_ledger(view: pd.DataFrame, imported: bool = False) -> None:
+    """省钱账本 · 临期折价出清（逐商品定价 → 逐商品计算 → 汇总）。
+
+    表格里每个商品单独填写进货成本与折价比例；金额实时换算并汇总。
+    ① 少报废节省 = 少报损数量（策略 B→C，短保档）× 该商品进货成本；
+    ② 折价减损 = 临期数量 × 该商品进货成本 × 折价比例 × 售出比例；
+    ③ 小计 = ① + ②。金额均按进货成本口径估算，不是销售收入。
+    """
+    profile = load_csv(FRESH_DISCOUNT_PROFILE)
+    disc_lookup, global_disc = _ledger_discount_profile(profile)
+    price_lookup, price_fallback, cat_lookup = _ledger_cost_lookup()
+    saved_lookup = _ledger_saved_by_sku(imported)
+    has_saved = bool(saved_lookup)
+
+    st.markdown("### 省钱账本 · 临期折价出清")
+    c_rate, _ = st.columns([1.0, 2.6])
+    with c_rate:
+        clear_rate = float(
+            st.number_input(
+                "临期折价售出比例（%）",
+                min_value=0,
+                max_value=100,
+                value=100,
+                step=5,
+                key="saving_ledger_clear_rate",
+            )
+        )
+    clear_ratio = clear_rate / 100.0
+
+    rows: list[dict] = []
+    for row in view.itertuples(index=False):
+        try:
+            sid, pid = int(row.store_id), int(row.product_id)
+        except (TypeError, ValueError):
+            continue
+        key = f"{sid}-{pid}"
+        rows.append(
+            {
+                "key": key,
+                "name": _display_sku(sid, pid),
+                "cat": cat_lookup.get(pid, "其他"),
+                "saved": round(float(saved_lookup.get(key, 0.0)), 2),
+                "exp": round(_ledger_num(getattr(row, "expiring_qty", 0.0)), 2),
+                "cost": round(float(price_lookup.get(pid, price_fallback)), 1),
+                "disc": round(
+                    max(0.10, min(1.00, float(disc_lookup.get(key, global_disc)))), 2
+                ),
+            }
+        )
+    if not rows:
+        return
+
+    components.html(
+        _saving_ledger_html(rows, clear_ratio, has_saved=has_saved),
+        height=640,
+        scrolling=True,
+    )
+
+
 def render_fresh_replenishment(
     repl: pd.DataFrame,
     caps: dict[tuple[int, int], dict],
@@ -4937,6 +5588,7 @@ def render_fresh_replenishment(
             key="fresh_export_view",
             use_container_width=True,
         )
+    render_saving_ledger(view, imported=imported)
     with st.expander("分享与保存视图"):
         components.html(_share_view_html(share_query), height=100)
         st.divider()
@@ -7304,13 +7956,15 @@ def _inject_floating_assistant() -> None:
           style.textContent = `
             #ai-orb-root {
               position: fixed;
-              right: 26px;
-              bottom: 26px;
+              right: -24px;
+              bottom: 120px;
               width: 60px;
               height: 60px;
               z-index: 9999;
               pointer-events: none;
+              opacity: .9;
             }
+            #ai-orb-root:hover { opacity: 1; }
             #ai-orb-root::before {
               content: "";
               position: absolute;
